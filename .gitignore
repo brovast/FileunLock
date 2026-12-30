@@ -1,0 +1,8 @@
+/target
+/dist
+/hashcat-7.1.2
+/testdata
+/scripts
+/ui-*.png
+/run-*.log
+*.pdb/kernels

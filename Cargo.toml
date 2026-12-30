@@ -1,0 +1,40 @@
+[package]
+name = "fileunlock"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "FileunLock - 简洁的压缩包密码恢复工具"
+
+[[bin]]
+name = "fileunlock"
+path = "src/main.rs"
+
+[dependencies]
+gpui-kit = "1.2.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = "9"
+sevenz-rust2 = "0.30"
+unrar-rs = { version = "0.17", default-features = false, features = ["crypto-rust"] }
+office-crypto = "0.4"
+lopdf = "0.48"
+wgpu = "31"
+pollster = "1.0.3"
+base64 = "0.23.1"
+md-5 = "0.11.0"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+aes = "0.9.4"
+cbc = "0.2.1"
+rand = "0.10.5"
+sysinfo = "0.40.5"
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
