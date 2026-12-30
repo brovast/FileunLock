@@ -78,7 +78,7 @@ impl FileunLockApp {
                             .flex_col()
                             .gap_1()
                             .child(Label::new("界面缩放").text_sm())
-                            .child(div().text_xs().text_color(muted).child("调整文字与控件的整体大小")),
+                            .child(div().text_xs().text_color(muted).child("调整文字与控件的整体大小；也可随时按住 Ctrl 滚动鼠标滚轮连续缩放（75% – 150%）")),
                     )
                     .child(
                         div()
@@ -345,6 +345,7 @@ impl FileunLockApp {
             .gap_4()
             .p_5()
             .overflow_y_scroll()
+            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
             .child(
                 Label::new("设置")
                     .text_xl()

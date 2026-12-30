@@ -566,6 +566,17 @@ impl FileunLockApp {
                         },
                     )),
             )
+            .child(
+                Button::new("classic-manager")
+                    .ghost()
+                    .icon(IconName::Settings2)
+                    .tooltip("经典管理")
+                    .on_click(cx.listener(
+                        |this: &mut Self, _: &ClickEvent, _w: &mut Window, cx: &mut Context<Self>| {
+                            this.open_classic(cx);
+                        },
+                    )),
+            )
             .into_any_element()
     }
 
@@ -579,6 +590,7 @@ impl FileunLockApp {
             .flex_shrink_0()
             .h_full()
             .overflow_y_scroll()
+            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
             .child(self.render_file_card(cx))
             .child(self.render_mode_card(cx))
             .child(self.render_estimate_card(estimate, cx))
@@ -832,6 +844,7 @@ impl FileunLockApp {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.log_scroll)
+                    .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                     .text_xs()
                     .child(
                         div()
@@ -856,7 +869,100 @@ impl FileunLockApp {
             .min_w_0()
             .h_full()
             .child(self.render_progress_card(cx))
+            .child(self.render_ecg_card(cx))
             .child(self.render_log_card(cx))
             .into_any_element()
     }
+
+    fn render_ecg_card(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let running = self.task.is_some();
+        let color = if running { theme.success } else { theme.primary };
+        let grid = theme.border;
+        let phase = self.ecg_phase;
+        let amp = if running { 1.0 } else { 0.7 };
+        let status_text = if running { "监测中" } else { "待机" };
+
+        self.card(cx)
+            .flex_none()
+            .gap_2()
+            .py_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(self.section_title(IconName::Cpu, "系统波形 · ECG", cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .text_xs()
+                            .text_color(color)
+                            .child(div().size(px(6.)).rounded_full().bg(color))
+                            .child(status_text),
+                    ),
+            )
+            .child(
+                canvas(
+                    |_bounds, _window, _cx| {},
+                    move |bounds, _state, window, _cx| {
+                        let w = bounds.size.width.as_f32();
+                        let h = bounds.size.height.as_f32();
+                        let ox = bounds.origin.x.as_f32();
+                        let oy = bounds.origin.y.as_f32();
+                        let baseline = oy + h * 0.58;
+
+                        let mut base = PathBuilder::stroke(px(1.0));
+                        base.move_to(point(px(ox), px(baseline)));
+                        base.line_to(point(px(ox + w), px(baseline)));
+                        if let Ok(path) = base.build() {
+                            window.paint_path(path, grid);
+                        }
+
+                        let cycles = 2.6f32;
+                        let n = 260u32;
+                        let mut pb = PathBuilder::stroke(px(2.0));
+                        let mut started = false;
+                        for i in 0..=n {
+                            let t = i as f32 / n as f32;
+                            let u = (t * cycles - phase * cycles * 1.6).rem_euclid(1.0);
+                            let v = ecg_value(u);
+                            let x = ox + t * w;
+                            let y = baseline - v * h * 0.40 * amp;
+                            let p = point(px(x), px(y));
+                            if started {
+                                pb.line_to(p);
+                            } else {
+                                pb.move_to(p);
+                                started = true;
+                            }
+                        }
+                        if let Ok(path) = pb.build() {
+                            window.paint_path(path, color);
+                        }
+                    },
+                )
+                .w_full()
+                .h(px(64.)),
+            )
+            .into_any_element()
+    }
+}
+
+fn ecg_gauss(u: f32, c: f32, w: f32, a: f32) -> f32 {
+    let d = (u - c) / w;
+    a * (-d * d).exp()
+}
+
+/// One heartbeat cycle (P-QRS-T) sampled at u in 0..1.
+fn ecg_value(u: f32) -> f32 {
+    ecg_gauss(u, 0.16, 0.035, 0.12)
+        + ecg_gauss(u, 0.265, 0.010, -0.14)
+        + ecg_gauss(u, 0.29, 0.011, 1.0)
+        + ecg_gauss(u, 0.315, 0.010, -0.28)
+        + ecg_gauss(u, 0.48, 0.055, 0.24)
 }

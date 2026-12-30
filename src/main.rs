@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod app;
 mod batch;
 mod config;
@@ -64,6 +66,7 @@ fn main() {
             let args: Vec<String> = std::env::args().skip(1).collect();
             let mut initial_path: Option<std::path::PathBuf> = None;
             let mut initial_page: Option<String> = None;
+            let mut initial_popup: Option<String> = None;
             let mut i = 0;
             while i < args.len() {
                 let a = &args[i];
@@ -77,6 +80,11 @@ fn main() {
                     i += 1;
                     continue;
                 }
+                if a == "--popup" && i + 1 < args.len() {
+                    initial_popup = Some(args[i + 1].clone());
+                    i += 2;
+                    continue;
+                }
                 if !a.starts_with('-') && initial_path.is_none() {
                     initial_path = Some(std::path::PathBuf::from(a));
                 }
@@ -85,6 +93,7 @@ fn main() {
             gpui_kit::open_window(options, cx, move |window, cx| {
                 let initial_path = initial_path.clone();
                 let initial_page = initial_page.clone();
+                let initial_popup = initial_popup.clone();
                 cx.new(|cx| {
                     let mut app = app::FileunLockApp::new(window, cx);
                     if let Some(path) = initial_path {
@@ -92,6 +101,11 @@ fn main() {
                     }
                     if let Some(page) = initial_page {
                         app.set_page_by_name(&page, cx);
+                    }
+                    match initial_popup.as_deref() {
+                        Some("guide") => app.open_guide(cx),
+                        Some("classic") => app.open_classic(cx),
+                        _ => {}
                     }
                     app
                 })

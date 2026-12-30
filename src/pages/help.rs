@@ -1,3 +1,4 @@
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -183,9 +184,43 @@ impl FileunLockApp {
             .gap_4()
             .p_5()
             .child(
-                Label::new("帮助")
-                    .text_xl()
-                    .font_weight(FontWeight(700.)),
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        Label::new("帮助")
+                            .text_xl()
+                            .font_weight(FontWeight(700.)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                Button::new("open-guide")
+                                    .icon(IconName::Info)
+                                    .label("打开新手引导弹窗")
+                                    .on_click(cx.listener(
+                                        |this: &mut Self, _: &ClickEvent, _w: &mut Window, cx: &mut Context<Self>| {
+                                            this.open_guide(cx);
+                                        },
+                                    )),
+                            )
+                            .child(
+                                Button::new("open-classic")
+                                    .ghost()
+                                    .icon(IconName::Settings2)
+                                    .label("经典管理")
+                                    .on_click(cx.listener(
+                                        |this: &mut Self, _: &ClickEvent, _w: &mut Window, cx: &mut Context<Self>| {
+                                            this.open_classic(cx);
+                                        },
+                                    )),
+                            ),
+                    ),
             )
             .child(tabs)
             .child(
@@ -200,6 +235,7 @@ impl FileunLockApp {
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
+                            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                             .child(body),
                     ),
             )

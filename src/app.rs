@@ -231,6 +231,10 @@ pub(crate) struct FileunLockApp {
     pub(crate) slogan_input: Entity<InputState>,
     pub(crate) qq_input: Entity<InputState>,
     pub(crate) help_tab: usize,
+    pub(crate) ecg_phase: f32,
+    pub(crate) guide_open: bool,
+    pub(crate) guide_step: usize,
+    pub(crate) classic_open: bool,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 
@@ -364,6 +368,7 @@ impl FileunLockApp {
         let batch_items = load_batch_queue();
         let resume = progress::load();
 
+        let config_seen_guide = config.guide_seen;
         let mut app = Self {
             dark: config.dark,
             config,
@@ -426,6 +431,10 @@ impl FileunLockApp {
             slogan_input,
             qq_input,
             help_tab: 0,
+            ecg_phase: 0.0,
+            guide_open: !config_seen_guide,
+            guide_step: 0,
+            classic_open: false,
             _subscriptions: subscriptions,
         };
         app.variants = app.config.variants;
@@ -443,6 +452,7 @@ impl FileunLockApp {
             app.log(LogLevel::Info, format!("显卡：{}", g));
         }
         app.start_ui_timer(cx);
+        app.start_ecg_timer(cx);
         app
     }
 
@@ -492,8 +502,137 @@ impl FileunLockApp {
     }
 
     pub(crate) fn apply_font_scale(&self, window: &mut Window) {
-        let scale = self.config.font_scale.clamp(0.8, 1.5);
+        let scale = self.config.font_scale.clamp(0.75, 1.5);
         window.set_rem_size(px(16.0 * scale));
+    }
+
+    pub(crate) fn adjust_font_scale(&mut self, dy: f32, cx: &mut Context<Self>) {
+        if dy == 0.0 {
+            return;
+        }
+        let delta = (-dy).clamp(-2.0, 2.0) * 0.05;
+        let new_scale = ((self.config.font_scale + delta).clamp(0.75, 1.5) * 100.0).round() / 100.0;
+        if (new_scale - self.config.font_scale).abs() > 0.001 {
+            self.config.font_scale = new_scale;
+            self.config.save();
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn zoom_scroll(&mut self, ev: &ScrollEvent, cx: &mut Context<Self>) {
+        if ev.modifiers.control {
+            let dy = match &ev.delta {
+                ScrollDelta::Lines(p) => p.y,
+                ScrollDelta::Pixels(p) => p.y.as_f32() / 24.0,
+            };
+            self.adjust_font_scale(dy, cx);
+            cx.stop_propagation();
+        }
+    }
+
+    pub(crate) fn open_guide(&mut self, cx: &mut Context<Self>) {
+        self.guide_step = 0;
+        self.guide_open = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_guide(&mut self, cx: &mut Context<Self>) {
+        self.guide_open = false;
+        self.config.guide_seen = true;
+        self.config.save();
+        cx.notify();
+    }
+
+    pub(crate) fn guide_next(&mut self, cx: &mut Context<Self>) {
+        if self.guide_step + 1 >= crate::pages::modals::GUIDE_STEPS.len() {
+            self.close_guide(cx);
+        } else {
+            self.guide_step += 1;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn guide_prev(&mut self, cx: &mut Context<Self>) {
+        self.guide_step = self.guide_step.saturating_sub(1);
+        cx.notify();
+    }
+
+    pub(crate) fn open_classic(&mut self, cx: &mut Context<Self>) {
+        self.classic_open = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_classic(&mut self, cx: &mut Context<Self>) {
+        self.classic_open = false;
+        cx.notify();
+    }
+
+    pub(crate) fn save_progress_now(&mut self, cx: &mut Context<Self>) {
+        if let Some(idx) = self.task.as_ref().and_then(|t| t.next_index()) {
+            self.save_progress(idx, cx);
+            self.log(
+                LogLevel::Info,
+                format!("进度已保存（下一个候选序号：{}）", idx),
+            );
+        } else {
+            self.log(
+                LogLevel::Warn,
+                "当前没有运行中的 CPU 任务，无法保存进度".to_string(),
+            );
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn load_progress_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.task.is_some() {
+            self.log(LogLevel::Warn, "任务运行中，请先停止任务再恢复进度".to_string());
+            cx.notify();
+            return;
+        }
+        match progress::load() {
+            Some(saved) => {
+                self.classic_open = false;
+                let path = PathBuf::from(saved.path.clone());
+                self.set_file_path(path, window, cx);
+            }
+            None => {
+                self.log(LogLevel::Warn, "没有找到已保存的进度".to_string());
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn clear_progress_now(&mut self, cx: &mut Context<Self>) {
+        progress::clear();
+        self.resume = None;
+        self.log(LogLevel::Info, "已清除保存的进度".to_string());
+        cx.notify();
+    }
+
+    pub(crate) fn start_ecg_timer(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut last = Instant::now();
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(60))
+                    .await;
+                let now = Instant::now();
+                let dt = now.duration_since(last).as_secs_f32().min(0.2);
+                last = now;
+                let ok = this.update(cx, |this, cx| {
+                    let running = this.task.is_some();
+                    let speed = if running { 0.55 } else { 0.14 };
+                    this.ecg_phase = (this.ecg_phase + dt * speed) % 1.0;
+                    if this.page == Page::Recovery {
+                        cx.notify();
+                    }
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -2079,6 +2218,7 @@ impl Render for FileunLockApp {
             .on_action(cx.listener(|this: &mut Self, _: &ShowHelp, _w: &mut Window, cx: &mut Context<Self>| {
                 this.set_page(Page::Help, cx);
             }))
+            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
             .child(self.render_title_bar(maximized, cx))
             .child(
                 div()
@@ -2099,5 +2239,6 @@ impl Render for FileunLockApp {
                     ),
             )
             .child(self.render_status_bar(cx))
+            .child(self.render_overlays(cx))
     }
 }

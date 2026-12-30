@@ -9,7 +9,7 @@ use crate::engine::{format_count, format_duration};
 
 impl FileunLockApp {
     pub(crate) fn render_stats_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme();
+        let theme = cx.theme().clone();
         let muted = theme.muted_foreground;
         let success = theme.success;
         let danger = theme.danger;
@@ -149,6 +149,7 @@ impl FileunLockApp {
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
+                            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                             .when(self.history.is_empty(), |this| {
                                 this.child(
                                     div()

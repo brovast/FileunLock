@@ -73,7 +73,7 @@ impl FileunLockApp {
     }
 
     fn render_tool_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme();
+        let theme = cx.theme().clone();
         let primary = theme.primary;
         let primary_fg = theme.primary_foreground;
         let muted_fg = theme.muted_foreground;
@@ -153,6 +153,7 @@ impl FileunLockApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                     .track_scroll(&self.tool_output_scroll)
                     .font_family("Consolas")
                     .text_sm()
@@ -328,6 +329,7 @@ impl FileunLockApp {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                         .text_sm()
                         .child(self.sysinfo_text.clone()),
                 )
@@ -418,6 +420,7 @@ impl FileunLockApp {
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
+                            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                             .children(rows),
                     )
                     .into_any_element()
@@ -497,6 +500,7 @@ impl FileunLockApp {
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
+                            .on_scroll_wheel(cx.listener(|this: &mut Self, ev: &ScrollEvent, _w: &mut Window, cx: &mut Context<Self>| { this.zoom_scroll(ev, cx); }))
                             .children(rows),
                     )
                     .into_any_element()
